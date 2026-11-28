@@ -7,6 +7,7 @@ const DEFAULT_SPEED = 6.6;
 const MIN_SPEED = 4.6;
 const MAX_SPEED = 9.0;
 const MAX_AIR_BALLS = 12;
+const MAX_AMMO = 10;
 const DRIVE_SPEED = 2.25;
 const TURN_SPEED = 2.75;
 const DEFAULT_AIM_DEG = 42;
@@ -51,6 +52,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
   const [score, setScore] = useState(0);
   const [bestScore, setBestScore] = useState(0);
   const [streak, setStreak] = useState(0);
+  const [ammo, setAmmo] = useState(MAX_AMMO);
   const [superShots, setSuperShots] = useState(0);
   const [shotsFired, setShotsFired] = useState(0);
   const [hitsLanded, setHitsLanded] = useState(0);
@@ -77,6 +79,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
   const freezeRef = useRef(0);
   const scoreRef = useRef(0);
   const streakRef = useRef(0);
+  const ammoRef = useRef(MAX_AMMO);
   const superShotsRef = useRef(0);
   const shotsFiredRef = useRef(0);
   const hitsLandedRef = useRef(0);
@@ -147,6 +150,19 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
         gain.gain.setValueAtTime(0.14, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
         osc.start(now); osc.stop(now + 0.1);
+      } else if (kind === 'empty') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(110, now);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.start(now); osc.stop(now + 0.07);
+      } else if (kind === 'ammo') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(600, now);
+        osc.frequency.exponentialRampToValueAtTime(840, now + 0.06);
+        gain.gain.setValueAtTime(0.09, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+        osc.start(now); osc.stop(now + 0.08);
       } else if (kind === 'hit') {
         osc.type = 'sine';
         const base = 460 + Math.min(extra, 6) * 75;
@@ -262,7 +278,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(width, height, false);
         renderer.shadowMap.enabled = true;
-        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.shadowMap.type = THREE.PCFShadowMap;
         renderer.toneMapping = THREE.ACESFilmicToneMapping;
         renderer.toneMappingExposure = 1.18;
 
@@ -433,17 +449,33 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
           if (['summary', 'pvp-summary', 'searching'].includes(modeRef.current) || freezeRef.current > 0 || respawnRef.current > 0) return;
           hasInteractedRef.current = true;
           controls.autoRotate = false;
+
+          if (ammoRef.current <= 0) {
+            playTone('empty');
+            showCallout('Out of Ammo! Pick up floor balls', true);
+            setStatusMsg('Out of ammo! Drive over yellow pollen balls on the floor to refill.');
+            return;
+          }
+
+          ammoRef.current -= 1;
+          setAmmo(ammoRef.current);
+
           if (superShotsRef.current > 0) {
             superShotsRef.current -= 1;
             setSuperShots(superShotsRef.current);
             spawnLocalBall(-0.11, true);
             spawnLocalBall(0, true);
             spawnLocalBall(0.11, true);
-            setStatusMsg('Super pollen volley fired!');
+            setStatusMsg(`Super pollen volley fired! ${ammoRef.current} ammo left.`);
           } else {
             spawnLocalBall(0, false);
-            setStatusMsg('Pollen ball launched.');
+            setStatusMsg(`Pollen ball launched. ${ammoRef.current} ammo left.`);
           }
+
+          if (ammoRef.current === 0) {
+            showCallout('Out of Ammo! Collect floor balls', true);
+          }
+
           shotsFiredRef.current += 1;
           setShotsFired(shotsFiredRef.current);
           flywheelBoost = 1.0;
@@ -484,7 +516,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
 
           while (activeBalls.length > 0) scene.remove(activeBalls.pop().mesh);
 
-          scoreRef.current = 0; streakRef.current = 0; superShotsRef.current = 0;
+          scoreRef.current = 0; streakRef.current = 0; ammoRef.current = MAX_AMMO; superShotsRef.current = 0;
           shotsFiredRef.current = 0; hitsLandedRef.current = 0;
           myHpRef.current = MAX_HP; oppHpRef.current = MAX_HP;
           myKosRef.current = 0; oppKosRef.current = 0;
@@ -493,11 +525,12 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
           timeLeftRef.current = nextMode === 'pvp' ? PVP_MATCH_SECONDS : SOLO_MATCH_SECONDS;
           modeRef.current = nextMode;
 
-          setScore(0); setStreak(0); setSuperShots(0); setShotsFired(0); setHitsLanded(0);
+          setScore(0); setStreak(0); setAmmo(MAX_AMMO); setSuperShots(0); setShotsFired(0); setHitsLanded(0);
           setMyHp(MAX_HP); setOppHp(MAX_HP); setMyKos(0); setOppKos(0);
           setTimeLeft(timeLeftRef.current); setMode(nextMode);
           setCallout({ text: '', danger: false });
 
+          world.floorBalls.forEach((fb) => world.relocateFloorBall(fb));
           world.pickups.forEach((p, idx) => {
             const [px, pz] = world.pickupSpots[idx];
             const py = getTerrainHeight(px, pz) + 0.16;
@@ -725,10 +758,11 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
             respawnRef.current = nextR;
             if (nextR <= 0) {
               myHpRef.current = MAX_HP; setMyHp(MAX_HP); setBillboardHp(myHpBar, MAX_HP);
+              ammoRef.current = MAX_AMMO; setAmmo(MAX_AMMO);
               freezeRef.current = 0; setFreezeLeft(0); baseRingMat.color.setHex(0xc89434);
               spawnRobotAtCorner(oppCarrier.position.z < 0);
               showCallout('Respawned!');
-              setStatusMsg('Robot respawned at full health.');
+              setStatusMsg('Robot respawned at full health and ammo.');
             }
           }
 
@@ -814,7 +848,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
               setAimDeg(Math.round(nextAim));
             }
           }
-          arcLine.visible = respawnRef.current <= 0;
+          arcLine.visible = respawnRef.current <= 0 && ammoRef.current > 0;
           updateAimArc();
 
           flywheelBoost = Math.max(0, flywheelBoost - dt * 1.6);
@@ -858,6 +892,26 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
             }
           });
 
+          // Floor ammo balls pickup & respawn
+          world.floorBalls.forEach((fb) => {
+            if (fb.active) {
+              if (respawnRef.current <= 0 && ammoRef.current < MAX_AMMO && Math.hypot(rx - fb.x, rz - fb.z) < 0.44) {
+                fb.active = false;
+                fb.respawnTimer = 5.5;
+                fb.group.visible = false;
+                ammoRef.current = Math.min(MAX_AMMO, ammoRef.current + 1);
+                setAmmo(ammoRef.current);
+                world.spawnBurst(fb.group.position, 6, 'gold');
+                playTone('ammo');
+                setStatusMsg(`Picked up ammo (${ammoRef.current}/${MAX_AMMO}).`);
+              }
+            } else {
+              fb.respawnTimer -= dt;
+              if (fb.respawnTimer <= 0) world.relocateFloorBall(fb);
+            }
+          });
+
+          // Super-pollen diamond pickups
           world.pickups.forEach((p) => {
             if (p.active) {
               if (!reducedMotion) {
@@ -1036,6 +1090,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
   const accuracy = shotsFired > 0 ? Math.round((hitsLanded / shotsFired) * 100) : 0;
   const isFrozen = freezeLeft > 0;
   const isDead = respawnLeft > 0;
+  const outOfAmmo = ammo <= 0;
   const controlsLocked = isFrozen || isDead || mode === 'searching';
   const pvpOutcome = myKos > oppKos ? 'You Win!' : myKos < oppKos ? 'You Lose!' : 'Draw Match!';
 
@@ -1048,6 +1103,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
       <div class="ra-hud-top">
         <div class="ra-hud-group">
           {mode !== 'pvp' && mode !== 'pvp-summary' && <div class="ra-badge" aria-live="polite"><span>Score</span><strong>{score}</strong></div>}
+          <div class={`ra-badge ${ammo <= 2 ? 'ra-badge--warn' : ''}`} aria-live="polite"><span>Ammo</span><strong>{ammo}/{MAX_AMMO}</strong></div>
           {mode !== 'pvp' && streak >= 2 && <div class="ra-badge ra-badge--hot"><span>Streak</span><strong>{streak >= 4 ? '3×' : '2×'}</strong></div>}
           {(mode === 'match' || mode === 'pvp') && <div class={`ra-badge ${timeLeft <= 10 ? 'ra-badge--warn' : 'ra-badge--hot'}`}><span>Time</span><strong>{formatClock(timeLeft)}</strong></div>}
           {isFrozen && !isDead && <div class="ra-badge ra-badge--frozen" aria-live="assertive"><span>Frozen</span><strong>{freezeLeft.toFixed(1)}s</strong></div>}
@@ -1141,7 +1197,7 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
       {!isInteracting && mode === 'free' && (
         <div class="ra-lock-prompt">
           <button type="button" class="ra-btn ra-btn--gold" aria-label="Click to orbit, zoom, and drive the 3D robot" onClick={() => setIsInteracting(true)}>Interact with 3D Robot</button>
-          <p class="ra-lock-hint">1pt / 2pt / 3pt moving hoops · Red mines freeze 3s · Click 1v1 Match to duel online</p>
+          <p class="ra-lock-hint">10-ball ammo limit (drive over floor balls to reload) · Watch out for red mines!</p>
         </div>
       )}
 
@@ -1164,8 +1220,8 @@ export default function RobotArena({ fallbackSrc, fallbackAlt, modelUrl = null }
             <span class="ra-stepper__label">Power {powerPct}%</span>
             <button type="button" class="ra-btn" aria-label="Increase shot power" disabled={controlsLocked} onClick={() => nudgePower(15)}>+</button>
           </div>
-          <button type="button" class={`ra-btn ra-btn--shoot ${superShots > 0 ? 'ra-btn--super' : 'ra-btn--gold'}`} aria-label="Shoot a pollen ball" title="Shoot pollen ball (Space)" disabled={controlsLocked} onClick={() => shootFnRef.current()}>
-            {isDead ? `Respawn (${respawnLeft.toFixed(1)}s)` : isFrozen ? `Frozen (${freezeLeft.toFixed(1)}s)` : superShots > 0 ? `3× Shoot (${superShots})` : 'Shoot'}
+          <button type="button" class={`ra-btn ra-btn--shoot ${superShots > 0 && !outOfAmmo ? 'ra-btn--super' : 'ra-btn--gold'}`} aria-label="Shoot a pollen ball" title="Shoot pollen ball (Space)" disabled={controlsLocked || outOfAmmo} onClick={() => shootFnRef.current()}>
+            {isDead ? `Respawn (${respawnLeft.toFixed(1)}s)` : isFrozen ? `Frozen (${freezeLeft.toFixed(1)}s)` : outOfAmmo ? 'No Ammo (Reload)' : superShots > 0 ? `3× Shoot (${ammo})` : `Shoot (${ammo})`}
           </button>
         </div>
       </div>

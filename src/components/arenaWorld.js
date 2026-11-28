@@ -2,7 +2,9 @@ export const ARENA_HALF = 4.6;
 export const ROBOT_RADIUS = 0.28;
 export const BALL_RADIUS = 0.055;
 export const MAX_HP = 100;
+export const MAX_AMMO = 10;
 export const MINE_COUNT = 5;
+export const FLOOR_BALL_COUNT = 22;
 
 export function getTerrainHeight(x, z) {
   const dStart = Math.hypot(x, z - 1.6);
@@ -54,7 +56,6 @@ export function setBillboardHp(bar, hp) {
 }
 
 export function createArenaWorld(THREE, scene, robotCarrier) {
-  // Bumpy terrain mesh + contour wireframe
   const terrainGeo = new THREE.PlaneGeometry(ARENA_HALF * 2, ARENA_HALF * 2, 64, 64);
   terrainGeo.rotateX(-Math.PI / 2);
   const tPos = terrainGeo.attributes.position;
@@ -96,7 +97,6 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
     )
   );
 
-  // Perimeter walls + clear polycarbonate shields
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x222428, roughness: 0.55, metalness: 0.45 });
   const glassMat = new THREE.MeshStandardMaterial({
     color: 0x9bb3c7, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.12,
@@ -116,7 +116,6 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
     scene.add(base, shield);
   });
 
-  // Solid obstacles
   const obsSpecs = [
     { type: 'box', x: -1.45, z: -0.45, w: 1.15, h: 0.44, d: 0.30, rotY: 0.35 },
     { type: 'box', x: 1.50, z: -0.35, w: 1.15, h: 0.48, d: 0.30, rotY: -0.30 },
@@ -147,12 +146,8 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
       group.rotation.y = spec.rotY;
       scene.add(group);
       return {
-        ...spec,
-        topY: groundY + spec.h,
-        halfW: spec.w / 2,
-        halfD: spec.d / 2,
-        cos: Math.cos(spec.rotY),
-        sin: Math.sin(spec.rotY),
+        ...spec, topY: groundY + spec.h, halfW: spec.w / 2, halfD: spec.d / 2,
+        cos: Math.cos(spec.rotY), sin: Math.sin(spec.rotY),
       };
     }
 
@@ -174,42 +169,29 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
       const o = obstacles[i];
       if (entityY > o.topY + entityRadius) continue;
       if (o.type === 'cyl') {
-        const dx = pos.x - o.x;
-        const dz = pos.z - o.z;
-        const dist = Math.hypot(dx, dz);
-        const minD = o.r + entityRadius;
+        const dx = pos.x - o.x, dz = pos.z - o.z, dist = Math.hypot(dx, dz), minD = o.r + entityRadius;
         if (dist < minD) {
-          const nx = dist > 0.0001 ? dx / dist : 1;
-          const nz = dist > 0.0001 ? dz / dist : 0;
-          pos.x = o.x + nx * minD;
-          pos.z = o.z + nz * minD;
+          const nx = dist > 0.0001 ? dx / dist : 1, nz = dist > 0.0001 ? dz / dist : 0;
+          pos.x = o.x + nx * minD; pos.z = o.z + nz * minD;
           if (normalOut) normalOut.set(nx, 0, nz);
           hit = true;
         }
       } else {
-        const dx = pos.x - o.x;
-        const dz = pos.z - o.z;
-        const lx = dx * o.cos - dz * o.sin;
-        const lz = dx * o.sin + dz * o.cos;
+        const dx = pos.x - o.x, dz = pos.z - o.z;
+        const lx = dx * o.cos - dz * o.sin, lz = dx * o.sin + dz * o.cos;
         const clx = THREE.MathUtils.clamp(lx, -o.halfW, o.halfW);
         const clz = THREE.MathUtils.clamp(lz, -o.halfD, o.halfD);
-        const dlx = lx - clx;
-        const dlz = lz - clz;
-        const distSq = dlx * dlx + dlz * dlz;
+        const dlx = lx - clx, dlz = lz - clz, distSq = dlx * dlx + dlz * dlz;
         if (distSq < entityRadius * entityRadius) {
           let lnx = 0, lnz = 0, newLx = lx, newLz = lz;
           if (distSq > 0.000001) {
             const dist = Math.sqrt(distSq);
-            lnx = dlx / dist;
-            lnz = dlz / dist;
-            newLx = clx + lnx * entityRadius;
-            newLz = clz + lnz * entityRadius;
+            lnx = dlx / dist; lnz = dlz / dist;
+            newLx = clx + lnx * entityRadius; newLz = clz + lnz * entityRadius;
           } else if (o.halfW - Math.abs(lx) < o.halfD - Math.abs(lz)) {
-            lnx = lx >= 0 ? 1 : -1;
-            newLx = lnx * (o.halfW + entityRadius);
+            lnx = lx >= 0 ? 1 : -1; newLx = lnx * (o.halfW + entityRadius);
           } else {
-            lnz = lz >= 0 ? 1 : -1;
-            newLz = lnz * (o.halfD + entityRadius);
+            lnz = lz >= 0 ? 1 : -1; newLz = lnz * (o.halfD + entityRadius);
           }
           pos.x = o.x + (newLx * o.cos + newLz * o.sin);
           pos.z = o.z + (-newLx * o.sin + newLz * o.cos);
@@ -221,7 +203,6 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
     return hit;
   }
 
-  // 6 moving hoops in 3 speed & point tiers (1pt, 2pt, 3pt)
   const hoopSpecs = [
     { x: -3.40, hAbove: 0.72, z: 1.25, rotY: Math.PI / 2 - 0.2, radius: 0.25, axis: 'z', amp: 0.80, speed: 0.95, points: 1, phase: 0.4 },
     { x: 0.10, hAbove: 0.68, z: 3.55, rotY: Math.PI, radius: 0.25, axis: 'x', amp: 0.90, speed: 1.05, points: 1, phase: 2.1 },
@@ -247,8 +228,7 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
       new THREE.MeshStandardMaterial({
         color: cfg.points === 3 ? 0xff5a36 : cfg.points === 2 ? 0xffd147 : 0xc89434,
         emissive: cfg.points === 3 ? 0x451005 : 0x000000,
-        roughness: 0.28,
-        metalness: 0.82,
+        roughness: 0.28, metalness: 0.82,
       })
     );
     ring.castShadow = true;
@@ -257,8 +237,7 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
       color: cfg.points === 3 ? 0xff8c66 : cfg.points === 2 ? 0xffe485 : 0xefc069,
       emissive: cfg.points === 3 ? 0x9e250b : cfg.points === 2 ? 0x7a5508 : 0x5c3f09,
       emissiveIntensity: cfg.points === 3 ? 0.9 : 0.65,
-      roughness: 0.38,
-      metalness: 0.2,
+      roughness: 0.38, metalness: 0.2,
     });
     const core = new THREE.Mesh(new THREE.CylinderGeometry(cfg.radius * 0.72, cfg.radius * 0.72, 0.028, 20), coreMat);
     core.rotation.x = Math.PI / 2;
@@ -270,14 +249,11 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
         new THREE.RingGeometry(cfg.radius + 0.045, cfg.radius + 0.08, 28),
         new THREE.MeshBasicMaterial({
           color: cfg.points === 3 ? 0xff8a65 : 0xffe47a,
-          transparent: true,
-          opacity: cfg.points === 3 ? 0.9 : 0.55,
-          side: THREE.DoubleSide,
+          transparent: true, opacity: cfg.points === 3 ? 0.9 : 0.55, side: THREE.DoubleSide,
         })
       );
       group.add(halo);
     }
-
     scene.add(group);
     return {
       idx, baseX: cfg.x, baseZ: cfg.z, hAbove: cfg.hAbove, axis: cfg.axis, amp: cfg.amp,
@@ -287,29 +263,29 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
     };
   });
 
-  // Random buried mines
-  function pickSafeRandomSpot(avoidList = []) {
+  function pickSafeRandomSpot(avoidList = [], minRobotDist = 1.2, minSpread = 1.1) {
     for (let attempt = 0; attempt < 30; attempt++) {
-      const rx = (Math.random() * 2 - 1) * (ARENA_HALF - 0.75);
-      const rz = (Math.random() * 2 - 1) * (ARENA_HALF - 0.75);
-      if (Math.hypot(rx - robotCarrier.position.x, rz - robotCarrier.position.z) < 1.35) continue;
+      const rx = (Math.random() * 2 - 1) * (ARENA_HALF - 0.65);
+      const rz = (Math.random() * 2 - 1) * (ARENA_HALF - 0.65);
+      if (Math.hypot(rx - robotCarrier.position.x, rz - robotCarrier.position.z) < minRobotDist) continue;
       const hitsObs = obstacles.some((o) => {
-        const obsR = o.type === 'cyl' ? o.r + 0.55 : Math.hypot(o.halfW, o.halfD) + 0.45;
+        const obsR = o.type === 'cyl' ? o.r + 0.5 : Math.hypot(o.halfW, o.halfD) + 0.42;
         return Math.hypot(rx - o.x, rz - o.z) < obsR;
       });
       if (hitsObs) continue;
-      if (avoidList.some((m) => Math.hypot(rx - m.x, rz - m.z) < 1.25)) continue;
+      if (avoidList.some((m) => Math.hypot(rx - m.x, rz - m.z) < minSpread)) continue;
       return { x: rx, z: rz };
     }
-    return { x: (Math.random() * 2 - 1) * 2.5, z: -2.0 };
+    return { x: (Math.random() * 2 - 1) * 3.2, z: (Math.random() * 2 - 1) * 3.2 };
   }
 
+  // Buried mines
   const mineCapGeo = new THREE.CylinderGeometry(0.11, 0.14, 0.04, 14);
   const mineLedGeo = new THREE.SphereGeometry(0.032, 10, 8);
   const mineRingGeo = new THREE.RingGeometry(0.17, 0.21, 20);
   const mines = [];
   for (let i = 0; i < MINE_COUNT; i++) {
-    const spot = pickSafeRandomSpot(mines);
+    const spot = pickSafeRandomSpot(mines, 1.35, 1.25);
     const group = new THREE.Group();
     group.position.set(spot.x, getTerrainHeight(spot.x, spot.z) - 0.005, spot.z);
     const cap = new THREE.Mesh(mineCapGeo, new THREE.MeshStandardMaterial({ color: 0x2a1414, roughness: 0.7, metalness: 0.4 }));
@@ -326,14 +302,56 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
   }
 
   function relocateMine(mine) {
-    const spot = pickSafeRandomSpot(mines.filter((m) => m !== mine));
+    const spot = pickSafeRandomSpot(mines.filter((m) => m !== mine), 1.35, 1.25);
     mine.x = spot.x;
     mine.z = spot.z;
     mine.group.position.set(spot.x, getTerrainHeight(spot.x, spot.z) - 0.005, spot.z);
     mine.relocateTimer = 7 + Math.random() * 8;
   }
 
-  // Super-pollen field pickups
+  // 22 Ammo Pollen Balls lying around the bumpy terrain floor
+  const floorBallGeo = new THREE.SphereGeometry(BALL_RADIUS * 1.18, 14, 12);
+  const floorBallMat = new THREE.MeshStandardMaterial({
+    color: 0xf4c430,
+    emissive: 0x6e4e08,
+    emissiveIntensity: 0.42,
+    roughness: 0.68,
+    metalness: 0.08,
+  });
+  const floorBallShadowGeo = new THREE.RingGeometry(0.055, 0.082, 16);
+  const floorBallShadowMat = new THREE.MeshBasicMaterial({
+    color: 0xefc069, transparent: true, opacity: 0.35, side: THREE.DoubleSide,
+  });
+
+  const floorBalls = [];
+  for (let i = 0; i < FLOOR_BALL_COUNT; i++) {
+    const spot = pickSafeRandomSpot(floorBalls, 0.9, 0.72);
+    const group = new THREE.Group();
+    const y = getTerrainHeight(spot.x, spot.z) + BALL_RADIUS * 1.18;
+    group.position.set(spot.x, y, spot.z);
+
+    const sphere = new THREE.Mesh(floorBallGeo, floorBallMat);
+    sphere.castShadow = true;
+    const haloRing = new THREE.Mesh(floorBallShadowGeo, floorBallShadowMat);
+    haloRing.rotation.x = -Math.PI / 2;
+    haloRing.position.y = -BALL_RADIUS * 1.05;
+    group.add(sphere, haloRing);
+    scene.add(group);
+
+    floorBalls.push({ x: spot.x, z: spot.z, group, active: true, respawnTimer: 0 });
+  }
+
+  function relocateFloorBall(fb) {
+    const spot = pickSafeRandomSpot(floorBalls.filter((b) => b !== fb), 1.0, 0.72);
+    fb.x = spot.x;
+    fb.z = spot.z;
+    fb.group.position.set(spot.x, getTerrainHeight(spot.x, spot.z) + BALL_RADIUS * 1.18, spot.z);
+    fb.active = true;
+    fb.respawnTimer = 0;
+    fb.group.visible = true;
+  }
+
+  // Super-pollen diamonds (3x spread shot power-ups)
   const pickupSpots = [[-2.35, -1.25], [2.35, -1.15], [0.0, -0.15], [-2.05, 2.05], [2.45, 2.45], [0.0, -2.40]];
   const pickupGeo = new THREE.OctahedronGeometry(0.095, 1);
   const pickupRingGeo = new THREE.RingGeometry(0.12, 0.15, 20);
@@ -424,5 +442,9 @@ export function createArenaWorld(THREE, scene, robotCarrier) {
     });
   }
 
-  return { resolveObstacleCollision, targets, mines, relocateMine, pickups, pickupSpots, spawnBurst, spawnWave, updateEffects };
+  return {
+    resolveObstacleCollision, targets, mines, relocateMine,
+    floorBalls, relocateFloorBall, pickups, pickupSpots,
+    spawnBurst, spawnWave, updateEffects,
+  };
 }
