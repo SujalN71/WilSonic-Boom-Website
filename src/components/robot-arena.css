@@ -11,6 +11,7 @@
   font-family: Archivo, "Helvetica Neue", Arial, sans-serif;
   color: var(--ink, #eae8e4);
   user-select: none;
+  -webkit-user-select: none;
 }
 
 .ra-root--expanded {
@@ -22,6 +23,8 @@
   min-height: 100dvh;
   aspect-ratio: auto;
   border: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 .ra-canvas-wrap {
@@ -85,6 +88,7 @@
   text-transform: uppercase;
   color: var(--ink-2, #adafb3);
   backdrop-filter: blur(4px);
+  white-space: nowrap;
 }
 
 .ra-badge strong {
@@ -183,11 +187,11 @@
 .ra-callout {
   position: absolute;
   z-index: 3;
-  bottom: 72px;
+  bottom: 74px;
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 12px;
-  background: rgba(16, 16, 18, 0.88);
+  background: rgba(16, 16, 18, 0.9);
   border: 1px solid var(--gold, #c89434);
   color: var(--gold-hi, #efc069);
   font-size: 12px;
@@ -200,7 +204,7 @@
 }
 
 .ra-callout--danger {
-  background: rgba(65, 18, 14, 0.9);
+  background: rgba(65, 18, 14, 0.92);
   border-color: #ff5a36;
   color: #ffb8a8;
 }
@@ -226,7 +230,11 @@
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 
@@ -387,14 +395,14 @@
 
 .ra-dpad {
   display: grid;
-  grid-template-columns: repeat(3, 34px);
-  grid-template-rows: repeat(2, 30px);
+  grid-template-columns: repeat(3, 36px);
+  grid-template-rows: repeat(2, 32px);
   gap: 4px;
 }
 
 .ra-dpad__btn {
   padding: 0;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1;
 }
 
@@ -491,10 +499,46 @@
   white-space: nowrap;
 }
 
-@media (max-width: 680px) {
+/* ── Phone / Touch Layout ── */
+@media (max-width: 720px) {
   .ra-root:not(.ra-root--expanded) {
-    min-height: 490px;
+    height: 76svh;
+    min-height: 460px;
+    max-height: 620px;
     aspect-ratio: auto;
+  }
+
+  .ra-hud-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 8px 4px;
+  }
+
+  .ra-hud-top .ra-hud-group:last-child {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .ra-hud-top .ra-hud-group:last-child::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ra-pvp-bars {
+    width: calc(100% - 16px);
+    gap: 6px;
+    padding: 5px 8px;
+  }
+
+  .ra-hp-meta {
+    font-size: 9px;
+  }
+
+  .ra-pvp-score {
+    font-size: 12px;
   }
 
   .ra-lock-hint {
@@ -502,7 +546,45 @@
   }
 
   .ra-controls {
+    align-items: flex-end;
     gap: 6px;
     padding: 8px;
+  }
+
+  /* Larger thumb-friendly D-pad on phones */
+  .ra-dpad {
+    grid-template-columns: repeat(3, 44px);
+    grid-template-rows: repeat(2, 40px);
+    gap: 5px;
+  }
+
+  .ra-dpad__btn {
+    font-size: 16px;
+  }
+
+  .ra-action-stack {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+  }
+
+  .ra-stepper .ra-btn {
+    padding: 6px 10px;
+    font-size: 13px;
+  }
+
+  .ra-stepper__label {
+    font-size: 10px;
+  }
+
+  .ra-btn--shoot {
+    min-height: 42px;
+    min-width: 112px;
+    font-size: 13px;
+  }
+
+  .ra-callout {
+    bottom: 132px;
+    font-size: 11px;
   }
 }
